@@ -1,0 +1,19 @@
+{
+  "as_of": "2026-11-25",
+  "start": "2021-11-22",
+  "tickers": [
+    "SPY",
+    "QQQ",
+    "IWM",
+    "EFA",
+    "EEM",
+    "BND",
+    "TLT",
+    "GLD",
+    "VNQ"
+  ],
+  "rows": 1258,
+  "lookback_years": 5,
+  "built_at": "2026-11-27T05:57:49.833136+00:00",
+  "source": "yfinance (auto_adjust=True daily closes)"
+}

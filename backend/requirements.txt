@@ -1,6 +1,29 @@
-fastapi
-uvicorn
-scikit-learn
-requests
-google-generativeai
-python-dotenv
+# Runtime dependencies - pinned for reproducible installs.
+# Verified working on CPython 3.14.7 (macOS arm64) and python:3.13-slim (Docker).
+#
+#   python3 -m venv .venv
+#   ./.venv/bin/pip install -r requirements.txt
+
+# --- Web framework -----------------------------------------------------------
+fastapi==0.165.0
+uvicorn[standard]==0.54.0
+
+# --- Validation & configuration ---------------------------------------------
+pydantic==2.14.4
+pydantic-settings==2.16.3
+python-dotenv==1.2.4
+
+# --- Numerical / quantitative stack -----------------------------------------
+numpy==2.5.5
+pandas==3.1.1
+scipy==1.18.1
+
+# --- Market data -------------------------------------------------------------
+yfinance==1.8.0
+tenacity==9.1.4
+# Parquet engine for the committed price snapshot and the on-disk price cache.
+pyarrow==26.0.1
+
+# --- AI explanation layer (optional at runtime; replaces the EOL
+#     `google-generativeai` package) -----------------------------------------
+google-genai==3.6.1
