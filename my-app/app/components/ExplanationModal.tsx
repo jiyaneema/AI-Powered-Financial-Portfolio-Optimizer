@@ -1,79 +1,179 @@
-import React from 'react';
-import { HiXMark, HiSparkles } from 'react-icons/hi2';
+'use client';
+
+import { useEffect, useRef } from 'react';
+import { HiArrowPath, HiSparkles, HiXMark } from 'react-icons/hi2';
+import type { Explanation } from '@/lib/types';
+import ExplanationText from './ExplanationText';
+import Spinner from './ui/Spinner';
 
 interface ExplanationModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  explanation: string;
-  error?: string;
+  readonly isOpen: boolean;
+  readonly onClose: () => void;
+  readonly explanation: Explanation;
+  readonly onRetry: () => void;
+  readonly isRetrying: boolean;
 }
 
-const ExplanationModal: React.FC<ExplanationModalProps> = ({ isOpen, onClose, explanation, error }) => {
+const FOCUSABLE =
+  'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])';
+
+const REASON_COPY: Record<string, string> = {
+  not_configured:
+    'No language-model key is configured on the backend, so there is no narrative to show. Every number on this page was still produced by the optimizer.',
+  timeout: 'The narrative took longer than eight seconds to generate and was dropped.',
+  upstream_error: 'The language model returned an error while writing the narrative.',
+  quota_exceeded: 'The language-model quota for this deployment is exhausted.',
+  blocked: 'The language model declined to answer for this request.',
+};
+
+function reasonCopy(reason: string | null): string {
+  if (reason === null) return 'The narrative is unavailable for this request.';
+  return REASON_COPY[reason] ?? `The narrative is unavailable for this request (${reason}).`;
+}
+
+/** A missing key cannot be fixed by asking again, so no retry is offered for it. */
+function isRetryable(reason: string | null): boolean {
+  return reason !== 'not_configured';
+}
+
+/**
+ * Accessible dialog for the LLM narrative.
+ *
+ * Owns the full modal contract: labelled dialog role, Escape to dismiss, Tab
+ * cycling confined to the panel, focus restored to whatever opened it, body
+ * scroll locked while open, and backdrop click to close.
+ */
+export default function ExplanationModal({
+  isOpen,
+  onClose,
+  explanation,
+  onRetry,
+  isRetrying,
+}: ExplanationModalProps) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const triggerRef = useRef<Element | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+
+    triggerRef.current = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    closeButtonRef.current?.focus();
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+
+      const panel = panelRef.current;
+      if (panel === null) return;
+      const focusable = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)];
+      if (focusable.length === 0) return;
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (first === undefined || last === undefined) return;
+
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = previousOverflow;
+      const trigger = triggerRef.current;
+      if (trigger instanceof HTMLElement) trigger.focus();
+    };
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-4 py-4">
-      {/* Backdrop */}
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div
-        className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+        className="absolute inset-0 bg-canvas-deep/80 backdrop-blur-sm"
         onClick={onClose}
         aria-hidden="true"
       />
 
-      {/* Modal */}
-      <div className="relative z-10 w-full max-w-2xl max-h-[85vh] overflow-y-auto glass-card rounded-[2.5rem] border border-white/10 shadow-2xl shadow-black/50 p-8 sm:p-10 animate-fade-in">
-        {/* Close Button */}
-        <button
-          onClick={onClose}
-          className="absolute top-6 right-6 inline-flex items-center justify-center h-10 w-10 rounded-full bg-slate-900/80 hover:bg-slate-800 transition ring-1 ring-white/10 text-slate-300 hover:text-white"
-          aria-label="Close modal"
-        >
-          <HiXMark className="h-6 w-6" />
-        </button>
-
-        {/* Header */}
-        <div className="mb-8 flex items-start gap-4">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-3xl bg-gradient-to-br from-cyan-400 to-fuchsia-500 text-slate-950 shadow-lg shadow-cyan-500/20">
-            <HiSparkles className="h-7 w-7" />
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="explanation-modal-title"
+        className="panel relative z-10 flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden p-0"
+      >
+        <header className="flex items-start gap-4 border-b border-edge p-5 sm:p-6">
+          <span className="brand-gradient flex h-11 w-11 shrink-0 items-center justify-center rounded-tile text-canvas-deep">
+            <HiSparkles className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 id="explanation-modal-title" className="text-xl font-semibold text-ink">
+              Why this allocation
+            </h2>
+            <p className="mt-1 text-sm leading-6 text-ink-muted">
+              {explanation.model === null
+                ? 'Narrative written from the numbers the optimizer already produced.'
+                : `Written by ${explanation.model} from the numbers the optimizer already produced — it cannot change any of them.`}
+            </p>
           </div>
-          <div className="flex-1">
-            <h2 className="text-3xl font-bold text-white">AI Portfolio Insight</h2>
-            <p className="mt-2 text-slate-400">Personalized financial recommendation based on your profile</p>
-          </div>
-        </div>
-
-        {/* Content */}
-        {error ? (
-          <div className="rounded-[1.75rem] bg-rose-500/10 border border-rose-500/30 p-6">
-            <p className="text-rose-200 leading-7 whitespace-pre-wrap">{error}</p>
-          </div>
-        ) : (
-          <div className="space-y-6">
-            <div className="rounded-[1.75rem] bg-slate-950/80 p-6 border border-slate-700/60 leading-8 text-slate-200 whitespace-pre-wrap">
-              {explanation}
-            </div>
-
-            {/* Info Box */}
-            <div className="rounded-[1.5rem] bg-slate-950/60 border border-slate-700/50 p-5">
-              <p className="text-sm text-slate-400">
-                <span className="font-semibold text-cyan-300">💡 Tip:</span> Review this recommendation periodically and adjust as your financial situation or goals change.
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* Footer Button */}
-        <div className="mt-8 flex justify-end">
           <button
+            ref={closeButtonRef}
+            type="button"
             onClick={onClose}
-            className="inline-flex items-center justify-center rounded-full bg-gradient-to-r from-cyan-400 to-fuchsia-500 px-6 py-3 text-sm font-semibold text-slate-950 shadow-lg shadow-cyan-500/25 transition hover:-translate-y-0.5"
+            aria-label="Close explanation"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-edge text-ink-muted transition-colors hover:bg-surface-raised hover:text-ink"
           >
-            Got it, thanks!
+            <HiXMark className="h-5 w-5" aria-hidden="true" />
           </button>
+        </header>
+
+        <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
+          {explanation.available && explanation.text !== null && explanation.text.length > 0 ? (
+            <ExplanationText text={explanation.text} />
+          ) : (
+            <div className="flex flex-col items-start gap-4 rounded-card border border-edge bg-surface-sunken/60 p-5">
+              <p className="text-sm leading-7 text-ink-muted">{reasonCopy(explanation.reason)}</p>
+              {isRetryable(explanation.reason) && (
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  disabled={isRetrying}
+                  className="inline-flex items-center gap-2 rounded-full border border-edge-strong px-4 py-2 text-sm font-semibold text-ink transition-colors hover:bg-surface-raised disabled:opacity-60"
+                >
+                  {isRetrying ? (
+                    <Spinner className="h-4 w-4" label="Requesting narrative" />
+                  ) : (
+                    <HiArrowPath className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  {isRetrying ? 'Asking again…' : 'Try again'}
+                </button>
+              )}
+            </div>
+          )}
         </div>
+
+        <footer className="flex justify-end border-t border-edge p-4 sm:px-6">
+          <button
+            type="button"
+            onClick={onClose}
+            className="brand-gradient inline-flex items-center justify-center rounded-full px-5 py-2.5 text-sm font-semibold text-canvas-deep transition-transform hover:-translate-y-0.5"
+          >
+            Close
+          </button>
+        </footer>
       </div>
     </div>
   );
-};
-
-export default ExplanationModal;
+}

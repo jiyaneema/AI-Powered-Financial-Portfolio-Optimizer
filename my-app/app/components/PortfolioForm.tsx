@@ -1,170 +1,219 @@
-import React, { useState, useRef, useEffect } from 'react';
-import axios from 'axios';
+'use client';
+
+import { useState } from 'react';
+import { HiArrowRight, HiOutlineBeaker } from 'react-icons/hi2';
+import type { OptimizeRequest, RiskTolerance } from '@/lib/types';
+import {
+  EMPTY_DRAFT,
+  EXAMPLE_DRAFT,
+  GOAL_MAX_LENGTH,
+  HORIZON_MAX,
+  HORIZON_MIN,
+  hasErrors,
+  parseAmount,
+  toOptimizeRequest,
+  validateDraft,
+  type FieldErrors,
+  type FormDraft,
+  type FormField,
+} from '@/lib/validation';
+import Field, { controlClasses, describedBy } from './form/Field';
+import RiskToleranceField from './form/RiskToleranceField';
+import Spinner from './ui/Spinner';
 
 interface PortfolioFormProps {
-  onResult: (result: any) => void;
-  setLoading: (isLoading: boolean) => void;
-  setError: (err: string) => void;
+  readonly onSubmit: (request: OptimizeRequest) => void;
+  readonly isSubmitting: boolean;
 }
 
-const riskOptions = [
-  { value: 'low', label: 'Low' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'high', label: 'High' },
-];
+type TouchedFields = Partial<Record<FormField, boolean>>;
 
-const PortfolioForm: React.FC<PortfolioFormProps> = ({ onResult, setLoading, setError }) => {
-  const [amount, setAmount] = useState('');
-  const [years, setYears] = useState('');
-  const [risk, setRisk] = useState('medium');
-  const [goal, setGoal] = useState('');
-  const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [touched, setTouched] = useState<{ [key: string]: boolean }>({});
-  const [fieldErrors, setFieldErrors] = useState<{ [key: string]: string }>({});
-  const dropdownRef = useRef<HTMLDivElement>(null);
+/** An error is shown once its field has been visited, or once submit was tried. */
+function visibleErrors(
+  errors: FieldErrors,
+  touched: TouchedFields,
+  submitAttempted: boolean,
+): FieldErrors {
+  if (submitAttempted) return errors;
+  const visible: FieldErrors = {};
+  for (const [field, message] of Object.entries(errors)) {
+    if (touched[field as FormField] === true) visible[field as FormField] = message;
+  }
+  return visible;
+}
 
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setDropdownOpen(false);
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+export default function PortfolioForm({ onSubmit, isSubmitting }: PortfolioFormProps) {
+  const [draft, setDraft] = useState<FormDraft>(EMPTY_DRAFT);
+  const [touched, setTouched] = useState<TouchedFields>({});
+  const [submitAttempted, setSubmitAttempted] = useState(false);
 
-  const validate = () => {
-    const errors: { [key: string]: string } = {};
-    if (!amount || isNaN(Number(amount)) || Number(amount) <= 0) {
-      errors.amount = 'Please enter a valid investment amount.';
-    }
-    if (!years || isNaN(Number(years)) || Number(years) <= 0) {
-      errors.years = 'Please enter a valid time horizon in years.';
-    }
-    if (!goal.trim()) {
-      errors.goal = 'Please enter your investment goal.';
-    }
-    setFieldErrors(errors);
-    return Object.keys(errors).length === 0;
-  };
+  const errors = validateDraft(draft);
+  const shown = visibleErrors(errors, touched, submitAttempted);
 
-  const handleBlur = (field: string) => {
-    setTouched((prev) => ({ ...prev, [field]: true }));
-    validate();
-  };
+  function update(patch: Partial<FormDraft>) {
+    setDraft((current) => ({ ...current, ...patch }));
+  }
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setTouched({ amount: true, years: true, goal: true });
-    if (!validate()) return;
-    setLoading(true);
-    try {
-      const response = await axios.post('http://localhost:8000/optimize', {
-        amount: Number(amount),
-        time_horizon: Number(years),
-        risk_tolerance: risk,
-        goal,
-      });
-      onResult(response.data);
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'An error occurred.');
-    } finally {
-      setLoading(false);
+  function markTouched(field: FormField) {
+    setTouched((current) => ({ ...current, [field]: true }));
+  }
+
+  function handleAmountBlur() {
+    markTouched('amount');
+    const parsed = parseAmount(draft.amount);
+    if (draft.amount.trim().length > 0 && Number.isFinite(parsed) && parsed > 0) {
+      update({ amount: parsed.toLocaleString('en-US') });
     }
-  };
+  }
+
+  function loadExample() {
+    setDraft(EXAMPLE_DRAFT);
+    setTouched({});
+    setSubmitAttempted(false);
+  }
+
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (isSubmitting) return;
+    setSubmitAttempted(true);
+    const request = toOptimizeRequest(draft);
+    if (request === null) return;
+    onSubmit(request);
+  }
+
+  const goalLength = draft.goal.trim().length;
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="w-full max-w-2xl mx-auto glass-card rounded-[2rem] border border-white/10 p-8 shadow-2xl shadow-slate-950/30 animate-fade-in"
-    >
-      <div className="mb-6 text-center">
-        <div className="mx-auto inline-flex h-16 w-16 items-center justify-center rounded-3xl bg-gradient-to-br from-cyan-400 to-fuchsia-500 text-slate-950 shadow-xl shadow-cyan-500/20">
-          📈
+    <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="eyebrow">Inputs</p>
+          <h2 className="mt-2 text-xl font-semibold tracking-tight text-ink sm:text-2xl">
+            Describe the mandate
+          </h2>
+          <p className="mt-2 max-w-prose text-sm leading-6 text-ink-muted">
+            Four inputs. They constrain the optimizer; they never change what the market contains.
+          </p>
         </div>
-        <h2 className="mt-5 text-3xl font-bold text-white">Portfolio Optimizer</h2>
-        <p className="mt-3 text-slate-400">Let AI shape your allocation with stunning visuals and actionable insight.</p>
+        <button
+          type="button"
+          onClick={loadExample}
+          disabled={isSubmitting}
+          className="inline-flex shrink-0 items-center gap-2 rounded-full border border-edge-strong px-3.5 py-2 text-xs font-semibold text-ink-muted transition-colors hover:bg-surface-raised hover:text-ink disabled:opacity-60"
+        >
+          <HiOutlineBeaker className="h-4 w-4" aria-hidden="true" />
+          Load example
+        </button>
       </div>
 
-      <div className="grid gap-5 sm:grid-cols-2">
-        <div>
-          <label className="block text-sm font-semibold text-slate-300 mb-2">Investment Amount ($)</label>
+      {/* Single column again at `xl`, where this form sits in a 22rem rail. */}
+      <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-1">
+        <Field
+          id="amount"
+          label="Investment amount"
+          hint="US dollars, up to $1,000,000,000."
+          error={shown.amount}
+        >
           <input
-            type="number"
-            className={`w-full rounded-3xl border border-slate-700/80 bg-slate-950/80 px-4 py-3 text-lg text-white shadow-inner shadow-slate-950/20 transition focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/30 ${
-              fieldErrors.amount && touched.amount ? 'border-rose-500/80 focus:ring-rose-400/25' : ''
-            }`}
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            min="1"
+            id="amount"
+            name="amount"
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
             placeholder="e.g. 10,000"
-            onBlur={() => handleBlur('amount')}
+            className={controlClasses(shown.amount !== undefined)}
+            value={draft.amount}
+            onChange={(event) => update({ amount: event.target.value })}
+            onBlur={handleAmountBlur}
+            aria-invalid={shown.amount !== undefined}
+            aria-describedby={describedBy('amount', true, shown.amount !== undefined)}
+            disabled={isSubmitting}
           />
-          {fieldErrors.amount && touched.amount && <p className="mt-2 text-sm text-rose-400">{fieldErrors.amount}</p>}
-        </div>
+        </Field>
 
-        <div>
-          <label className="block text-sm font-semibold text-slate-300 mb-2">Time Horizon (years)</label>
+        <Field
+          id="time-horizon"
+          label="Time horizon"
+          hint={`Whole years, ${HORIZON_MIN} to ${HORIZON_MAX}.`}
+          error={shown.timeHorizon}
+        >
           <input
+            id="time-horizon"
+            name="time_horizon"
             type="number"
-            className={`w-full rounded-3xl border border-slate-700/80 bg-slate-950/80 px-4 py-3 text-lg text-white shadow-inner shadow-slate-950/20 transition focus:border-fuchsia-400 focus:outline-none focus:ring-2 focus:ring-fuchsia-400/30 ${
-              fieldErrors.years && touched.years ? 'border-rose-500/80 focus:ring-rose-400/25' : ''
-            }`}
-            value={years}
-            onChange={(e) => setYears(e.target.value)}
-            min="1"
-            placeholder="e.g. 5"
-            onBlur={() => handleBlur('years')}
+            inputMode="numeric"
+            min={HORIZON_MIN}
+            max={HORIZON_MAX}
+            step={1}
+            autoComplete="off"
+            placeholder="e.g. 10"
+            className={controlClasses(shown.timeHorizon !== undefined)}
+            value={draft.timeHorizon}
+            onChange={(event) => update({ timeHorizon: event.target.value })}
+            onBlur={() => markTouched('timeHorizon')}
+            aria-invalid={shown.timeHorizon !== undefined}
+            aria-describedby={describedBy('time-horizon', true, shown.timeHorizon !== undefined)}
+            disabled={isSubmitting}
           />
-          {fieldErrors.years && touched.years && <p className="mt-2 text-sm text-rose-400">{fieldErrors.years}</p>}
-        </div>
+        </Field>
       </div>
 
-      <div>
-        <label className="block text-sm font-semibold text-slate-300 mb-2">Risk Tolerance</label>
-        <div className="flex flex-wrap gap-3">
-          {riskOptions.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => setRisk(opt.value)}
-              className={`rounded-full border px-4 py-2 text-sm font-semibold transition ${
-                risk === opt.value
-                  ? 'border-cyan-400 bg-cyan-400/15 text-cyan-100'
-                  : 'border-slate-700/70 text-slate-300 hover:border-slate-500/90 hover:bg-slate-900/80'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-      </div>
+      <RiskToleranceField
+        value={draft.riskTolerance}
+        onChange={(value: RiskTolerance) => {
+          update({ riskTolerance: value });
+          markTouched('riskTolerance');
+        }}
+        error={shown.riskTolerance}
+        disabled={isSubmitting}
+      />
 
-      <div>
-        <label className="block text-sm font-semibold text-slate-300 mb-2">Investment Goal</label>
+      <Field
+        id="goal"
+        label="Investment goal"
+        hint={`What the money is for, in your own words. ${goalLength}/${GOAL_MAX_LENGTH} characters.`}
+        error={shown.goal}
+      >
         <textarea
-          className={`w-full min-h-[120px] rounded-3xl border border-slate-700/80 bg-slate-950/80 px-4 py-3 text-lg text-white shadow-inner shadow-slate-950/20 transition focus:border-fuchsia-400 focus:outline-none focus:ring-2 focus:ring-fuchsia-400/30 ${
-            fieldErrors.goal && touched.goal ? 'border-rose-500/80 focus:ring-rose-400/25' : ''
-          }`}
-          value={goal}
-          onChange={(e) => setGoal(e.target.value)}
-          rows={4}
-          placeholder="e.g. Save for a house, retire comfortably, or build wealth."
-          onBlur={() => handleBlur('goal')}
+          id="goal"
+          name="goal"
+          rows={3}
+          maxLength={GOAL_MAX_LENGTH + 40}
+          placeholder="e.g. Build a house deposit without risking a deep drawdown in the next few years."
+          className={`${controlClasses(shown.goal !== undefined)} min-h-[6.5rem] resize-y`}
+          value={draft.goal}
+          onChange={(event) => update({ goal: event.target.value })}
+          onBlur={() => markTouched('goal')}
+          aria-invalid={shown.goal !== undefined}
+          aria-describedby={describedBy('goal', true, shown.goal !== undefined)}
+          disabled={isSubmitting}
         />
-        {fieldErrors.goal && touched.goal && <p className="mt-2 text-sm text-rose-400">{fieldErrors.goal}</p>}
-      </div>
+      </Field>
 
       <button
         type="submit"
-        className="mt-2 inline-flex w-full items-center justify-center rounded-full bg-gradient-to-r from-cyan-400 to-fuchsia-500 px-6 py-4 text-lg font-bold text-slate-950 shadow-xl shadow-cyan-500/25 transition hover:-translate-y-0.5"
+        disabled={isSubmitting}
+        aria-busy={isSubmitting}
+        className="brand-gradient inline-flex w-full items-center justify-center gap-2 rounded-full px-6 py-3.5 text-base font-bold text-canvas-deep shadow-float transition-transform hover:-translate-y-0.5 disabled:translate-y-0 disabled:opacity-70"
       >
-        Optimize portfolio
+        {isSubmitting ? (
+          <>
+            <Spinner className="h-5 w-5" label="Optimizing" />
+            Optimizing…
+          </>
+        ) : (
+          <>
+            Run the optimizer
+            <HiArrowRight className="h-5 w-5" aria-hidden="true" />
+          </>
+        )}
       </button>
+
+      {submitAttempted && hasErrors(errors) && (
+        <p role="status" className="text-xs text-ink-faint">
+          Fix the highlighted fields and run it again.
+        </p>
+      )}
     </form>
   );
-};
-
-export default PortfolioForm;
-
-
+}

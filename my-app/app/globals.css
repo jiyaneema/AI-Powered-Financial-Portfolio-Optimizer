@@ -1,29 +1,107 @@
 @import "tailwindcss";
 
-:root {
-  --background: #040b1b;
-  --foreground: #eef2ff;
+/* ---------------------------------------------------------------------------
+   Design tokens (Tailwind v4 CSS-first config — there is no tailwind.config.js)
+
+   Every colour, radius, shadow and font in the app resolves to a token below.
+   Component files must not contain raw hex values.
+   --------------------------------------------------------------------------- */
+@theme {
+  /* Typography. `--font-geist-sans` / `--font-geist-mono` are injected by
+     next/font in app/layout.tsx; these aliases are what Tailwind's font-sans
+     and font-mono utilities (and the body rule) resolve to. */
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system,
+    BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Deep navy canvas and the glass surfaces that float on it. */
+  --color-canvas: #040b1b;
+  --color-canvas-deep: #02060f;
+  --color-surface: #0b1428;
+  --color-surface-raised: #101c36;
+  --color-surface-sunken: #060e1e;
+  --color-edge: rgba(148, 163, 184, 0.14);
+  --color-edge-strong: rgba(148, 163, 184, 0.3);
+
+  /* Text ramp. */
+  --color-ink: #eef2ff;
+  --color-ink-muted: #a3b4d0;
+  --color-ink-faint: #71849f;
+
+  /* Brand cyan. */
+  --color-brand-200: #a5f3fc;
+  --color-brand-300: #67e8f9;
+  --color-brand-400: #22d3ee;
+  --color-brand-500: #06b6d4;
+  --color-brand-600: #0891b2;
+
+  /* Accent fuchsia. */
+  --color-accent-200: #f5d0fe;
+  --color-accent-300: #f0abfc;
+  --color-accent-400: #e879f9;
+  --color-accent-500: #d946ef;
+  --color-accent-600: #a21caf;
+
+  /* Status colours used by the data-source banner and warnings. */
+  --color-positive: #34d399;
+  --color-caution: #fbbf24;
+  --color-critical: #fb7185;
+
+  /* Nine-colour categorical chart palette, one per ticker in canonical order.
+     Hues are spaced ~80 degrees apart rather than walked in order, so adjacent
+     slices never share a hue family. Mirrored in lib/palette.ts. */
+  --color-chart-1: #22d3ee;
+  --color-chart-2: #a98bff;
+  --color-chart-3: #ff7b8a;
+  --color-chart-4: #f2cb4e;
+  --color-chart-5: #3fd9a0;
+  --color-chart-6: #6d9bff;
+  --color-chart-7: #ec7fd8;
+  --color-chart-8: #ffa552;
+  --color-chart-9: #b6de5c;
+
+  /* Radii — four steps, no ad-hoc values. */
+  --radius-chip: 0.75rem;
+  --radius-tile: 1.25rem;
+  --radius-card: 1.5rem;
+  --radius-panel: 2rem;
+
+  /* Shadows — one elevation per surface role. */
+  --shadow-tile: 0 1px 2px rgba(2, 6, 15, 0.4), 0 8px 24px -16px rgba(2, 6, 15, 0.8);
+  --shadow-card: 0 1px 2px rgba(2, 6, 15, 0.5), 0 24px 64px -32px rgba(2, 6, 15, 0.9);
+  --shadow-float: 0 24px 60px -24px rgba(34, 211, 238, 0.35);
 }
 
-body {
-  min-height: 100vh;
-  margin: 0;
-  background: radial-gradient(circle at top right, rgba(56, 189, 248, 0.16), transparent 28%),
-    radial-gradient(circle at 20% 15%, rgba(168, 85, 247, 0.18), transparent 30%),
-    radial-gradient(circle at bottom left, rgba(59, 130, 246, 0.14), transparent 28%),
-    #040b1b;
-  color: #eef2ff;
-  font-family: var(--font-sans), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  overflow-x: hidden;
+:root {
+  --gradient-brand: linear-gradient(110deg, var(--color-brand-400), var(--color-accent-500));
+  --gradient-brand-soft: linear-gradient(
+    140deg,
+    rgba(34, 211, 238, 0.16),
+    rgba(217, 70, 239, 0.12)
+  );
 }
 
 * {
   box-sizing: border-box;
 }
 
+body {
+  min-height: 100vh;
+  margin: 0;
+  background:
+    radial-gradient(circle at top right, rgba(56, 189, 248, 0.16), transparent 28%),
+    radial-gradient(circle at 20% 15%, rgba(168, 85, 247, 0.18), transparent 30%),
+    radial-gradient(circle at bottom left, rgba(59, 130, 246, 0.14), transparent 28%),
+    var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+}
+
 button,
 input,
-textarea {
+textarea,
+select {
   font: inherit;
 }
 
@@ -31,62 +109,77 @@ button {
   cursor: pointer;
 }
 
-.glass-card {
-  background: rgba(15, 23, 42, 0.78);
+button:disabled {
+  cursor: not-allowed;
+}
+
+/* ---------------------------------------------------------------------------
+   Surface primitives — the glassmorphism treatment, defined once.
+   --------------------------------------------------------------------------- */
+.panel {
+  background: color-mix(in srgb, var(--color-surface) 82%, transparent);
   backdrop-filter: blur(24px);
-  border: 1px solid rgba(148, 163, 184, 0.14);
+  border: 1px solid var(--color-edge);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-card);
+}
+
+.tile {
+  background: color-mix(in srgb, var(--color-surface-sunken) 86%, transparent);
+  border: 1px solid var(--color-edge);
+  border-radius: var(--radius-tile);
+  box-shadow: var(--shadow-tile);
+}
+
+/* The cyan-to-fuchsia brand gradient, previously copy-pasted at seven call
+   sites. Use `.brand-gradient` for fills and `.brand-gradient-text` for type. */
+.brand-gradient {
+  background-image: var(--gradient-brand);
+}
+
+.brand-gradient-text {
+  background-image: var(--gradient-brand);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+}
+
+.brand-gradient-soft {
+  background-image: var(--gradient-brand-soft);
+}
+
+.eyebrow {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--color-brand-200);
+}
+
+/* Visible focus ring on every interactive element, including inside charts. */
+:where(a, button, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-brand-300);
+  outline-offset: 2px;
+  border-radius: var(--radius-chip);
 }
 
 .hero-blob {
   position: absolute;
   border-radius: 9999px;
   filter: blur(92px);
-  opacity: 0.75;
+  opacity: 0.72;
   animation: floatBlob 12s ease-in-out infinite;
-}
-
-.feature-card {
-  background: rgba(15, 23, 42, 0.72);
-  border: 1px solid rgba(148, 163, 184, 0.14);
+  pointer-events: none;
 }
 
 @keyframes floatBlob {
   0%,
   100% {
-    transform: translateY(0px) scale(1);
+    transform: translateY(0) scale(1);
   }
   50% {
     transform: translateY(-22px) scale(1.06);
   }
-}
-
-@keyframes fadeInUp {
-  from {
-    opacity: 0;
-    transform: translateY(28px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes glowPulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0px rgba(59, 130, 246, 0.22);
-  }
-  50% {
-    box-shadow: 0 0 24px rgba(59, 130, 246, 0.18);
-  }
-}
-
-.animate-fade-in {
-  animation: fadeInUp 0.9s ease forwards;
-}
-
-.animate-glow {
-  animation: glowPulse 3.6s ease-in-out infinite;
 }
 
 ::selection {
@@ -94,7 +187,6 @@ button {
   color: #ffffff;
 }
 
-/* Custom scrollbar styling */
 html {
   scrollbar-color: rgba(56, 189, 248, 0.4) rgba(15, 23, 42, 0.6);
   scrollbar-width: thin;
@@ -117,4 +209,25 @@ html {
 
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(56, 189, 248, 0.7);
+}
+
+/* ---------------------------------------------------------------------------
+   Reduced motion — the floating blobs, the fade-in entrances and every
+   transition are decoration. Switch them all off when asked. Framer Motion
+   components additionally opt out via `useReducedMotion`.
+   --------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .hero-blob {
+    animation: none;
+    transform: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
 }
