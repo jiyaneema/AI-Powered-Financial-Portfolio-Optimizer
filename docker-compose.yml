@@ -1,0 +1,47 @@
+# One-command local stack:  docker compose up --build
+#
+# The backend works with no GOOGLE_API_KEY and with no internet access: it falls
+# back through cache -> committed price snapshot -> synthetic data, and reports
+# which tier it used in every response.
+
+services:
+  backend:
+    build:
+      context: ./backend
+    image: portfolio-optimizer-backend
+    ports:
+      - "8000:8000"
+    environment:
+      # Optional. Without it the numbers are still fully computed; only the
+      # AI-written explanation paragraph is skipped.
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-8}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      MARKET_DATA_CACHE_TTL: ${MARKET_DATA_CACHE_TTL:-3600}
+      MARKET_DATA_LOOKBACK_YEARS: ${MARKET_DATA_LOOKBACK_YEARS:-5}
+      FORCE_SYNTHETIC_DATA: ${FORCE_SYNTHETIC_DATA:-false}
+      RISK_FREE_RATE: ${RISK_FREE_RATE:-0.0425}
+      MONTE_CARLO_SIMULATIONS: ${MONTE_CARLO_SIMULATIONS:-10000}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    volumes:
+      # Persist the market-data TTL cache across restarts so repeated demos are instant.
+      - backend-cache:/app/.cache
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./my-app
+      args:
+        # Inlined into the client bundle at build time.
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    image: portfolio-optimizer-frontend
+    ports:
+      - "3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  backend-cache:

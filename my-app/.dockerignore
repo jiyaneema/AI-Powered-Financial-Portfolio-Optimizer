@@ -1,0 +1,11 @@
+node_modules/
+.next/
+out/
+.vercel/
+*.tsbuildinfo
+.env
+.env.local
+Dockerfile
+.dockerignore
+README.md
+npm-debug.log*
